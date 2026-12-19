@@ -1,0 +1,38 @@
+# shove.toml - an example of extending the game with data only (no code):
+# a new predicate, two new events, two new commands, and a rule that reacts to one of the events.
+#   python cli.py --rules shove.toml
+# then:  shove gruk   (bonus action, melee reach)      rally mira   (heal a wounded ally)
+
+[check.wounded]
+args = ["c"]
+expr = "alive(c) and hp(c) * 2 <= max_hp(c)"
+
+[event.Shoved]
+fields = ["actor", "target"]
+
+[event.Rallied]
+fields = ["actor", "target"]
+
+[command.Shove]
+fields = ["actor", "target"]
+text = "Bonus action: push an adjacent enemy; it takes 2 damage."
+requires = [
+  { when = "has_resource(actor, 'bonus')", error = "no bonus action" },
+  { when = "alive(target) and enemies(actor, target)", error = "invalid target" },
+  { when = "within(actor, target, melee_reach())", error = "target out of reach" },
+]
+do = [ { spend = "bonus" }, { emit = "Shoved", with = { actor = "actor", target = "target" } } ]
+
+[command.Rally]
+fields = ["actor", "target"]
+text = "Bonus action: heal a wounded ally (at or below half hit points) for 4."
+requires = [
+  { when = "has_resource(actor, 'bonus')", error = "no bonus action" },
+  { when = "allied(actor, target) and wounded(target)", error = "target is not a wounded ally" },
+]
+do = [ { spend = "bonus" }, { heal = 4, to = "target" }, { emit = "Rallied", with = { actor = "actor", target = "target" } } ]
+
+[effect.shove_damage]
+global = true
+text = "A shoved creature takes 2 damage."
+on = [ { event = "Shoved", do = [ { damage = 2, to = "target", from = "actor" } ] } ]

@@ -1,0 +1,40 @@
+# placeholder monsters: replace with your own library
+[creature.goblin]
+name = "Goblin"
+team = "goblins"
+hp = 12
+ac = 11
+speed = 30
+init = 13
+attack_bonus = 4
+weapon = "1d6+2 slashing"
+dex_save = 2
+items = ["scimitar"]
+
+[creature.goblin_archer]
+name = "Goblin Archer"
+team = "goblins"
+hp = 10
+ac = 11
+speed = 30
+init = 11
+attack_bonus = 4
+ranged = true
+weapon_range = 80
+weapon = "1d6+2 piercing"
+dex_save = 2
+items = ["shortbow"]
+
+[creature.hobgoblin]
+name = "Hobgoblin"
+team = "goblins"
+hp = 22
+ac = 10
+speed = 30
+init = 9
+attack_bonus = 4
+weapon = "1d4 bludgeoning"
+con_save = 2
+spell_dc = 12
+spells = ["wither"]
+items = ["longsword", "chain_mail"]

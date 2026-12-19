@@ -1,0 +1,65 @@
+# extras.toml - examples of rules that exist only as data. Nothing here needs code.
+#
+#   engine rules:   load_rules("extras.toml")
+#   command line:   python cli.py --rules extras.toml
+#
+# The three kinds of thing a creature can have, all built from the same notation:
+#   spell  something it KNOWS and casts        Character.spells
+#   feat   something it IS (a trait, a class feature): permanent       Character.feats
+#   item   something it CARRIES: equipped, used up, handed on          Character.items
+# An item or a feat can modify rolls, react to events and have an ability, just like an effect.
+
+# ====================================================================== a conditional global rule
+# "While a creature is incapacitated, attacks against it have advantage."
+# Events and rolls carry tags; this applies to any roll tagged "attack" aimed at such a creature.
+
+[effect.incapacity_advantage]
+global = true
+text = "Attacks against an incapacitated creature have advantage."
+modify = [ { on = "attack_roll", when = "'attack' in tags and incapacitated(target)", advantage = "incapacitated" } ]
+
+# ====================================================================== items (carried gear)
+
+# "Advantage on all saves against effects with the tag poison."
+[item.antivenom_amulet]
+slot = "neck"
+text = "Advantage on saving throws against anything tagged poison."
+modify = [ { on = "save_roll", when = "creature == owner and 'poison' in tags", advantage = "antivenom" } ]
+
+# An item that reacts to events: melee attackers take 1 damage when they hurt the wearer.
+[item.spiked_armor]
+slot = "armor"
+text = "A creature that damages the wearer in melee takes 1 damage."
+on = [ { event = "Damaged", when = "target == owner and 'melee' in tags and source != owner", do = [ { damage = 1, to = "source", from = "owner" } ] } ]
+
+# A light carried by its owner's starting cell.
+[item.lantern]
+slot = "trinket"
+text = "Sheds bright light within 10, dim light within 25."
+light = { bright = 10, dim = 25 }
+
+# ====================================================================== feats (what a creature is)
+
+# A racial trait: a flat bonus, always on.
+[feat.thick_skin]
+category = "race"
+text = "+1 AC."
+modify = [ { on = "ac", when = "creature == owner", add = 1 } ]
+
+# ====================================================================== a poison spell
+# Tags flow down: the spell's tags ("poison", "spell"), plus "attack" and "ranged" from the
+# attack step, are on the attack roll, the damage and the saving throw it causes.
+
+[effect.poisoned]
+tags = ["poison"]
+text = "Loses 2 hit points at the start of each turn for 3 turns. A CON save each turn can end it."
+data = { remaining = 3 }
+end_on = [ { event = "Downed", when = "target == owner" }, { event = "Healed", when = "target == owner" } ]
+on = [ { event = "TurnStarted", when = "actor == owner", do = [ { damage = 2 }, { save = "CON", on_success = [ { end = "recovered" } ] }, { set = { remaining = "data['remaining'] - 1" } }, { end = "expired", when = "data['remaining'] <= 0" } ] } ]
+
+[spell.poison_dart]
+cost = "action"
+tags = ["poison"]
+target = { kind = "creature", range = 30 }
+text = "Ranged attack. On a hit: 2 damage, then a CON save; on a failure the target is poisoned."
+steps = [ { attack = true, ranged = true, on_hit = [ { damage = 2 }, { save = "CON", on_fail = [ { apply = "poisoned" } ] } ] } ]

@@ -1,0 +1,313 @@
+# core.toml - the engine's vocabulary, as data: the numbers, names, events, derived values and
+# commands that the engine used to hardcode. Load order is core.toml, rules.toml, library.toml,
+# then your own files; any of it can be extended or replaced (`replace = true`) from a later file.
+#
+#   [config]      numbers and names the engine needs (resources, slots, tags, which event is which)
+#   [check.*]     predicates written as data, composed from other checks
+#   [event.*]     the kinds of event: what a rule can listen for, and the fields it can read
+#   [modifier.*]  the kinds of derived value effects can change (AC, attack rolls, ...)
+#   [guard.*]     reusable bundles of command preconditions
+#   [command.*]   the kinds of command: who may issue them, when, and what they do
+#
+# See RULES_FORMAT.md. Python only supplies primitives (checks, validators, step verbs; see
+# primitives.py); everything below composes them.
+
+# ======================================================================== config
+
+[config]
+unit = 5                              # world units per cell side
+melee_reach = 8                       # units: adjacent incl. diagonals (7.07), not two cells away (10)
+max_depth = 64                        # cap on nested reactions, to catch ping-pong loops
+resources = ["action", "bonus", "reaction"]
+reaction_resource = "reaction"        # abilities costing this wait for a trigger
+turn_counters = ["moved", "dashes"]   # per-creature counters, reset when its turn starts
+movement_counter = "moved"            # units moved this turn
+dash_counter = "dashes"               # each dash adds one full move
+pack_slot = "pack"                    # carried, not worn
+weapon_slot = "weapon"                # items here carry weapon = { ... }
+feat_categories = ["class", "race", "general"]
+default_feat_category = "general"
+incapacitating_tag = "incapacitating"
+concentration_effect = "concentration"
+concentration_key = "spell"
+default_save_dc = "spell_dc(caster)"  # for a save step with no dc
+light_levels = ["dark", "dim", "bright"]
+bright_light = "bright"
+dim_light = "dim"
+natural_weapon_label = "weapon"
+actor_fields = ["actor"]              # a reaction window skips events whose actor is down or incapacitated
+target_fields = ["target"]            # ... or whose target is down
+default_guards = ["in_battle", "my_turn", "capable"]
+
+[config.slots]                        # slot -> how many items fit
+weapon = 1
+armor = 1
+shield = 1
+neck = 1
+ring = 2
+trinket = 2
+pack = 0
+
+[config.tags]                         # the tag text the engine puts on events
+attack = "attack"
+ranged = "ranged"
+melee = "melee"
+weapon = "weapon"
+item = "item"
+
+[config.roles]                        # which event the engine emits in each situation
+battle_began = "BattleBegan"
+round_started = "RoundStarted"
+turn_started = "TurnStarted"
+turn_ended = "TurnEnded"
+action_spent = "ActionSpent"
+attack_declared = "AttackDeclared"
+attack_fizzled = "AttackFizzled"
+attack_rolled = "AttackRolled"
+save_rolled = "SaveRolled"
+damaged = "Damaged"
+healed = "Healed"
+downed = "Downed"
+incapacitated = "Incapacitated"
+recovered = "Recovered"
+effect_applied = "EffectApplied"
+effect_ended = "EffectEnded"
+battle_ended = "BattleEnded"
+item_consumed = "ItemConsumed"
+equipped = "Equipped"
+unequipped = "Unequipped"
+move_declared = "MoveDeclared"
+move_fizzled = "MoveFizzled"
+moved = "Moved"
+
+[config.ability_roles.spell]          # the events around using a spell, a feat and an item
+declared = "SpellDeclared"
+fizzled = "SpellFizzled"
+name_field = "spell"
+
+[config.ability_roles.feat]
+declared = "FeatUsed"
+fizzled = "AbilityFizzled"
+name_field = "feat"
+
+[config.ability_roles.item]
+declared = "ItemUsed"
+fizzled = "AbilityFizzled"
+name_field = "item"
+
+# ======================================================================== checks written as data
+# Python checks (primitives.py) cover what an expression cannot; these compose them.
+
+[check.enemies]
+args = ["a", "b"]
+expr = "not allied(a, b)"
+text = "True if two creatures are on different teams."
+
+# ======================================================================== events
+# `fields` are listed in the order events are built. Fields with a default (`defaults`, or
+# `optional` for none) come last. `aliases` rename a field inside rules, where its plain name
+# would clash with the effect's own variables.
+
+[event.BattleBegan]
+fields = ["order"]
+[event.RoundStarted]
+fields = ["round"]
+[event.TurnStarted]
+fields = ["actor", "round"]
+[event.TurnEnded]
+fields = ["actor"]
+[event.ActionSpent]
+fields = ["actor", "resource"]
+[event.AttackDeclared]
+fields = ["actor", "target"]
+[event.AttackFizzled]
+fields = ["actor", "target"]
+[event.AttackRolled]
+fields = ["actor", "target", "rolls", "bonus", "total", "ac", "hit", "advantage", "adv_reasons", "dis_reasons"]
+[event.SpellDeclared]
+fields = ["actor", "spell", "targets", "cell"]
+[event.SpellFizzled]
+fields = ["actor", "spell"]
+[event.MoveDeclared]
+fields = ["actor", "path"]
+[event.MoveFizzled]
+fields = ["actor"]
+[event.Moved]
+fields = ["actor", "origin", "dest", "cost"]
+[event.FeatUsed]
+fields = ["actor", "feat", "targets", "cell"]
+[event.ItemUsed]
+fields = ["actor", "item", "targets", "cell"]
+[event.AbilityFizzled]
+fields = ["actor", "kind", "name"]
+[event.ItemConsumed]
+fields = ["actor", "item"]
+[event.Equipped]
+fields = ["actor", "item"]
+[event.Unequipped]
+fields = ["actor", "item"]
+[event.Dashed]
+fields = ["actor"]
+[event.Helped]
+fields = ["actor", "target"]
+[event.Interacted]
+fields = ["actor", "obj"]
+
+[event.SaveRolled]
+fields = ["actor", "stat", "dc", "roll", "total", "success", "reason", "rolls", "advantage", "adv_reasons", "dis_reasons"]
+defaults = { rolls = [], advantage = "normal", adv_reasons = [], dis_reasons = [] }
+
+[event.Damaged]
+fields = ["source", "target", "amount", "parts", "label", "components", "adjust", "rolled"]
+defaults = { components = [], adjust = [], rolled = [] }
+text = "components: (damage type, amount after resistances); adjust: (effect, type, factor); rolled: (dice text, dice)."
+
+[event.Healed]
+fields = ["source", "target", "amount", "requested"]
+[event.Downed]
+fields = ["target"]
+[event.Incapacitated]
+fields = ["target", "cause"]
+[event.Recovered]
+fields = ["target"]
+[event.BattleEnded]
+fields = ["winner"]
+
+[event.EffectApplied]
+fields = ["effect_id", "kind", "owner", "source"]
+aliases = { owner = "affected" }
+
+[event.EffectEnded]
+fields = ["effect_id", "kind", "owner", "reason"]
+aliases = { owner = "affected" }
+
+# ======================================================================== modifiers
+# `vars`: what a rule's condition can read. `ops`: what it may do. `add = "dice"`: the amount is
+# rolled damage (typed). `mul_vars`: the value is multiplied once per kind (e.g. per damage type).
+
+[modifier.attack_roll]
+vars = ["attacker", "target", "tags", "ranged"]
+ops = ["add", "advantage", "disadvantage"]
+
+[modifier.save_roll]
+vars = ["creature", "source", "stat", "tags"]
+ops = ["add", "advantage", "disadvantage"]
+
+[modifier.damage]
+vars = ["source", "target", "tags"]
+ops = ["add", "mul"]
+add = "dice"
+mul_vars = ["damage_type"]
+
+[modifier.ac]
+vars = ["creature"]
+ops = ["add"]
+
+[modifier.max_hp]
+vars = ["creature"]
+ops = ["add"]
+
+[modifier.speed]
+vars = ["creature"]
+ops = ["mul"]
+
+[modifier.visibility]
+vars = ["creature", "viewer"]
+ops = ["hides"]
+
+# ======================================================================== guards
+# Preconditions most commands share. Each entry: { when = expression, error = message } or
+# { validator = name, args = [...] }. The first that fails rejects the command with its message.
+
+[guard.in_battle]
+requires = [
+  { when = "battle_started()", error = "no battle in progress" },
+  { when = "not battle_over()", error = "battle is over" },
+]
+
+[guard.my_turn]
+requires = [ { when = "is_current(actor)", error = "not this creature's turn" } ]
+
+[guard.capable]
+requires = [ { when = "not incapacitated(actor)", error = "incapacitated" } ]
+
+[guard.not_started]
+requires = [ { when = "not battle_started()", error = "battle already started" } ]
+
+# ======================================================================== commands
+# fields: what the command carries (it becomes a dataclass of that name). guards: defaults to
+# config.default_guards. requires: more preconditions. do: steps, run in order.
+
+[command.BeginBattle]
+fields = ["participants"]
+guards = ["not_started"]
+requires = [ { validator = "begin_battle", args = ["participants"] } ]
+do = [ { begin_battle = "participants" } ]
+
+[command.EndTurn]
+fields = ["actor"]
+guards = ["in_battle", "my_turn"]
+do = [ { emit = "TurnEnded", with = { actor = "actor" } }, { advance_turn = true } ]
+
+[command.Attack]
+fields = ["actor", "target"]
+requires = [
+  { when = "has_resource(actor, 'action')", error = "no action" },
+  { when = "alive(target) and enemies(actor, target)", error = "invalid target" },
+  { when = "within(actor, target, weapon_range(actor))", error = "target out of reach" },
+]
+do = [ { spend = "action" }, { weapon_attack = "target" } ]
+
+[command.Cast]
+fields = ["actor", "spell", "targets", "cell"]
+defaults = { targets = [] }
+optional = ["cell"]
+requires = [ { validator = "ability", args = ["actor", "'spell'", "spell", "targets", "cell"] } ]
+do = [ { activate = "spell", name = "spell", targets = "targets", cell = "cell" } ]
+
+[command.UseFeat]
+fields = ["actor", "feat", "targets", "cell"]
+defaults = { targets = [] }
+optional = ["cell"]
+requires = [ { validator = "ability", args = ["actor", "'feat'", "feat", "targets", "cell"] } ]
+do = [ { activate = "feat", name = "feat", targets = "targets", cell = "cell" } ]
+
+[command.UseItem]
+fields = ["actor", "item", "targets", "cell"]
+defaults = { targets = [] }
+optional = ["cell"]
+requires = [ { validator = "ability", args = ["actor", "'item'", "item", "targets", "cell"] } ]
+do = [ { activate = "item", name = "item", targets = "targets", cell = "cell" } ]
+
+[command.Equip]
+fields = ["actor", "item"]
+requires = [ { validator = "equip", args = ["actor", "item", "'equip'"] } ]
+do = [ { equip = "item" } ]
+
+[command.Unequip]
+fields = ["actor", "item"]
+requires = [ { validator = "equip", args = ["actor", "item", "'unequip'"] } ]
+do = [ { unequip = "item" } ]
+
+[command.Move]
+fields = ["actor", "path"]
+requires = [ { validator = "path", args = ["actor", "path"] } ]
+do = [ { move = "path" } ]
+
+[command.Dash]
+fields = ["actor"]
+requires = [ { when = "has_resource(actor, 'action')", error = "no action" } ]
+do = [ { spend = "action" }, { count = "dashes" }, { emit = "Dashed", with = { actor = "actor" } } ]
+
+[command.Help]
+fields = ["actor", "target"]
+requires = [
+  { when = "has_resource(actor, 'action')", error = "no action" },
+  { when = "alive(target) and within(actor, target, melee_reach())", error = "target out of reach" },
+]
+do = [ { spend = "action" }, { emit = "Helped", with = { actor = "actor", target = "target" } } ]
+
+[command.Interact]
+fields = ["actor", "obj"]
+defaults = { obj = "door" }
+do = [ { emit = "Interacted", with = { actor = "actor", obj = "obj" } } ]

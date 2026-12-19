@@ -1,0 +1,186 @@
+# rules.toml - the core ruleset: every spell, effect and always-on rule the engine ships with.
+# The format is described in RULES_FORMAT.md. Add your own in a second file (see extras.toml)
+# and load both:  load_rules("extras.toml")
+#
+# Units: ranges are in world units (a cell is 5 units). Creatures stand at cell centres.
+# Damage and healing are numbers or dice: 5, "3d8", "1d4+1", "1d8+1 slashing, 1d4 fire".
+
+[meta]
+damage_types = ["acid", "bludgeoning", "cold", "fire", "force", "lightning", "necrotic", "piercing",
+                "poison", "psychic", "radiant", "slashing", "thunder"]
+
+# ======================================================================== always-on rules
+# An effect with `global = true` applies to everyone, all the time.
+
+[effect.dim_light_ac]
+global = true
+text = "Creatures standing in dim light gain +2 AC."
+modify = [ { on = "ac", when = "light(creature) == 'dim'", add = 2 } ]
+
+[effect.darkness_hides]
+global = true
+text = "Creatures standing in darkness cannot be seen."
+modify = [ { on = "visibility", when = "light(creature) == 'dark'", hides = true } ]
+
+[effect.threatened_advantage]
+global = true
+text = "Ranged attacks have advantage against creatures that were attacked in the last round."
+modify = [ { on = "attack_roll", when = "ranged and threatened(target)", advantage = "threatened" } ]
+
+[effect.melee_reach_disadvantage]
+global = true
+text = "A ranged attack made while an enemy melee attacker is within reach has disadvantage."
+modify = [ { on = "attack_roll", when = "ranged and enemy_melee_near(attacker)", disadvantage = "melee_reach" } ]
+
+# ======================================================================== effects
+
+[effect.concentration]
+text = "Maintaining a concentration spell. It ends if the caster is incapacitated, or fails a CON save after taking damage (DC 10 or half the damage)."
+end_on = [ { event = "Incapacitated", when = "target == owner" } ]
+on = [ { event = "Damaged", when = "target == owner and amount > 0 and not incapacitated(owner)", do = [ { save = "CON", dc = "max(10, amount // 2)", on_fail = [ { end = "broken" } ] } ] } ]
+
+[effect.hex]
+text = "Takes an extra 3 damage from the creature that hexed it."
+modify = [ { on = "damage", when = "source == creator and target == owner", add = 3 } ]
+
+[effect.asleep]
+text = "Asleep: incapacitated until helped or damaged."
+tags = ["incapacitating"]
+end_on = [ { event = "Damaged", when = "target == owner and amount > 0" }, { event = "Helped", when = "target == owner" } ]
+
+[effect.wither]
+text = "Loses 2 hit points at the start of each of its turns, for 5 turns or until healed."
+data = { remaining = 5 }
+end_on = [ { event = "Healed", when = "target == owner" }, { event = "Downed", when = "target == owner" } ]
+on = [ { event = "TurnStarted", when = "actor == owner", do = [ { damage = 2 }, { set = { remaining = "data['remaining'] - 1" } }, { end = "expired", when = "data['remaining'] <= 0" } ] } ]
+
+[effect.thorns]
+text = "Takes 2 damage whenever it moves or attacks, and its speed is halved. A CON save at the start of its turn ends it."
+end_on = [ { event = "Downed", when = "target == owner" } ]
+modify = [ { on = "speed", when = "creature == owner", mul = 0.5 } ]
+on = [
+  { event = "TurnStarted", when = "actor == owner", do = [ { save = "CON", on_success = [ { end = "saved" } ] } ] },
+  { event = "Moved", when = "actor == owner and alive(owner)", do = [ { damage = 2 } ] },
+  { event = "AttackDeclared", when = "actor == owner and alive(owner)", do = [ { damage = 2 } ] },
+]
+
+[effect.bless]
+text = "+2 to attack rolls for 10 rounds."
+duration = { rounds = 10 }
+modify = [ { on = "attack_roll", when = "attacker == owner", add = 2 } ]
+
+[effect.aid]
+text = "Maximum hit points +5 until the battle ends."
+end_on = [ { event = "BattleEnded" } ]
+modify = [ { on = "max_hp", when = "creature == owner", add = 5 } ]
+
+[effect.shield]
+text = "+5 AC until the attacker's next turn, or (if the attacker is downed) until someone after it in the turn order plays."
+data = { attacker_key = "(-1000000, 0)" }
+end_on = [ { event = "TurnStarted", when = "round > created and key(actor) >= data['attacker_key']" } ]
+modify = [ { on = "ac", when = "creature == owner", add = 5 } ]
+
+[effect.flared]
+text = "The next attack against this creature is made with disadvantage."
+modify = [ { on = "attack_roll", when = "target == owner", disadvantage = "flare" } ]
+end_on = [ { event = "AttackRolled", when = "target == owner" }, { event = "AttackFizzled", when = "target == owner" } ]
+
+[effect.invisible]
+text = "Cannot be seen, until it attacks, casts a spell or interacts with an object."
+modify = [ { on = "visibility", when = "creature == owner", hides = true } ]
+end_on = [ { event = "AttackDeclared", when = "actor == owner" }, { event = "SpellDeclared", when = "actor == owner" }, { event = "ItemUsed", when = "actor == owner" }, { event = "Interacted", when = "actor == owner" } ]
+
+[effect.dancing_light]
+text = "A light on the cell where it was summoned."
+light = { bright = 20, dim = 40 }
+end_on = [ { event = "Downed", when = "target == owner" }, { event = "BattleEnded" } ]
+
+# ======================================================================== spells
+
+[spell.firebolt]
+cost = "action"
+tags = ["fire"]
+target = { kind = "creature", range = 60 }
+text = "Ranged attack roll against one creature. On a hit: 5 damage."
+steps = [ { attack = true, ranged = true, on_hit = [ { damage = 5 } ] } ]
+
+[spell.bell]
+cost = "action"
+target = { kind = "creature", range = 60 }
+text = "Attack roll (not a ranged attack). On a hit, if the target is below its maximum hit points: 5 damage."
+steps = [ { attack = true, on_hit = [ { damage = 5, when = "below_max_hp(target)" } ] } ]
+
+[spell.thorns]
+cost = "action"
+target = { kind = "creature", range = 30, sight = true }
+text = "DEX save. On a fail: 3 damage, and the target takes 2 damage whenever it moves or attacks and its speed is halved, until it passes a CON save at the start of its turn."
+steps = [ { save = "DEX", on_fail = [ { damage = 3 }, { apply = "thorns" } ] } ]
+
+[spell.wither]
+cost = "action"
+target = { kind = "creature", range = 60 }
+text = "CON save. On a fail, the target loses 2 hit points at the start of each of its turns for 5 turns, or until healed."
+steps = [ { save = "CON", on_fail = [ { apply = "wither" } ] } ]
+
+[spell.sleep]
+cost = "action"
+target = { kind = "cell", range = 60, radius = 30, per_target = false, exclude_allies = true }
+text = "Creatures in the area that are not your allies, lowest hit points first, fall asleep while the running total of their hit points stays at 24 or less. A sleeper wakes when it takes damage or is helped."
+steps = [ { apply = "asleep", budget = 24 } ]
+
+[spell.shatter]
+cost = "action"
+target = { kind = "cell", range = 45, radius = 15 }
+text = "Everyone in the area, allies and you included, makes a CON save. Fail: 12 damage. Success: half (6)."
+steps = [ { save = "CON", on_fail = [ { damage = 12 } ], on_success = [ { damage = 6 } ] } ]
+
+[spell.heal]
+cost = "action"
+target = { kind = "creature", range = 60, sight = true }
+text = "Heals 8 hit points and cures wither. Does not revive the downed."
+steps = [ { heal = 8 } ]
+
+[spell.hex]
+cost = "action"
+concentration = true
+target = { kind = "creature", range = 60, sight = true }
+text = "While you concentrate, the target takes an extra 3 damage from each of your attacks and spells."
+steps = [ { apply = "hex", bound = true } ]
+
+[spell.bless]
+cost = "action"
+target = { kind = "allies", range = 30, max = 6 }
+text = "Up to six allies gain +2 to attack rolls for 10 rounds."
+steps = [ { apply = "bless" } ]
+
+[spell.aid]
+cost = "action"
+target = { kind = "allies", range = 30, max = 6 }
+text = "Up to six allies: maximum hit points +5 until the battle ends, and heal 5 (which also cures wither)."
+steps = [ { apply = "aid" }, { heal = 5 } ]
+
+[spell.shield]
+cost = "reaction"
+target = { kind = "creature", range = 60 }
+trigger = { event = "AttackDeclared", when = "allied(caster, target) and within(caster, target, 60) and not has_effect(target, 'shield')" }
+text = "Reaction, when an ally is attacked: that ally gains +5 AC until the attacker's next turn."
+steps = [ { apply = "shield", data = { attacker_key = "key(ev_actor)" } } ]
+
+[spell.flare]
+cost = "reaction"
+target = { kind = "creature", range = 60 }
+trigger = { event = "AttackDeclared", when = "allied(caster, target) and within(caster, target, 60) and not has_effect(target, 'flared')" }
+text = "Reaction, when an ally is attacked: that attack is made with disadvantage."
+steps = [ { apply = "flared" } ]
+
+[spell.dancing_light]
+cost = "action"
+target = { kind = "self" }
+text = "A light on your cell: bright within 20, dim within 40, until you are downed."
+steps = [ { apply = "dancing_light" } ]
+
+[spell.invisibility]
+cost = "action"
+target = { kind = "self" }
+text = "Nobody can see you until you attack, cast a spell or interact with an object."
+steps = [ { apply = "invisible" } ]

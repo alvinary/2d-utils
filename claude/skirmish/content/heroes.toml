@@ -1,0 +1,42 @@
+# placeholder heroes: replace with your own library
+[creature.fighter]
+name = "Fighter"
+team = "heroes"
+hp = 30
+ac = 10
+speed = 30
+init = 12
+attack_bonus = 5
+weapon = "1d4 bludgeoning"
+dex_save = 1
+con_save = 3
+feats = ["second_wind"]
+items = ["longsword", "chain_mail", "wooden_shield", "potion_of_healing"]
+
+[creature.cleric]
+name = "Cleric"
+team = "heroes"
+hp = 24
+ac = 10
+speed = 30
+init = 10
+attack_bonus = 3
+weapon = "1d4 bludgeoning"
+con_save = 2
+spell_dc = 13
+spells = ["heal", "bless", "aid", "shield", "hex"]
+items = ["quarterstaff", "wooden_shield"]
+
+[creature.wizard]
+name = "Wizard"
+team = "heroes"
+hp = 16
+ac = 11
+speed = 30
+init = 14
+attack_bonus = 2
+weapon = "1d4 piercing"
+dex_save = 2
+spell_dc = 13
+spells = ["firebolt", "sleep", "shatter", "flare", "invisibility", "thorns", "dancing_light"]
+items = ["dagger", "potion_of_healing"]

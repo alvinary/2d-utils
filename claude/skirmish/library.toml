@@ -1,0 +1,109 @@
+# library.toml - the feats and items that ship with the engine. Loaded with the core rules.
+#
+# The difference between the three kinds of entry:
+#   spell  something a creature KNOWS and casts            -> Character.spells
+#   feat   something a creature IS: permanent, per-battle uses, never lost -> Character.feats
+#   item   something a creature CARRIES: equipped, used up, handed on      -> Character.items
+# All three can have a passive part (modify / on / data / light, as in an effect) and an
+# active part (an `ability` with a cost, a target and steps, as in a spell). See RULES_FORMAT.md.
+
+# ======================================================================== weapons
+# weapon = { damage, ranged, range, bonus }: dice with optional damage types, an attack bonus.
+
+[item.dagger]
+slot = "weapon"
+text = "A light blade."
+weapon = { damage = "1d4+1 piercing" }
+
+[item.longsword]
+slot = "weapon"
+text = "A balanced blade."
+weapon = { damage = "1d8+1 slashing" }
+
+[item.scimitar]
+slot = "weapon"
+text = "A curved blade."
+weapon = { damage = "1d6+2 slashing" }
+
+[item.quarterstaff]
+slot = "weapon"
+text = "A stout staff."
+weapon = { damage = "1d6 bludgeoning" }
+
+[item.shortbow]
+slot = "weapon"
+text = "A bow with a 80-unit range."
+weapon = { damage = "1d6+2 piercing", ranged = true, range = 80 }
+
+# A magic weapon: +1 to hit, and its own passive part adds fire damage to the hits made with it.
+[item.flame_tongue]
+slot = "weapon"
+tags = ["magic", "flaming"]
+text = "A blade wreathed in fire: +1 to hit, and its hits deal an extra 1d6 fire damage."
+weapon = { damage = "1d8+1 slashing", bonus = 1 }
+modify = [ { on = "damage", when = "source == owner and 'flaming' in tags", add = "1d6 fire" } ]
+
+# ======================================================================== armour and jewellery
+
+[item.chain_mail]
+slot = "armor"
+text = "Heavy armour: +6 AC."
+modify = [ { on = "ac", when = "creature == owner", add = 6 } ]
+
+[item.wooden_shield]
+slot = "shield"
+text = "+2 AC."
+modify = [ { on = "ac", when = "creature == owner", add = 2 } ]
+
+[item.ring_of_fire_resistance]
+slot = "ring"
+tags = ["magic"]
+text = "Fire damage against the wearer is halved."
+modify = [ { on = "damage", when = "target == owner and damage_type == 'fire'", mul = 0.5 } ]
+
+# ======================================================================== consumables
+# charges / consumable: the item is used up when its charges run out.
+
+[item.potion_of_healing]
+text = "Drink (bonus action): heal 2d4+2."
+consumable = true
+
+[item.potion_of_healing.ability]
+cost = "bonus"
+target = { kind = "self" }
+steps = [ { heal = "2d4+2" } ]
+
+[item.alchemist_fire]
+text = "Throw (action): a DEX save or take 2d6 fire damage (1d6 on a success)."
+consumable = true
+
+[item.alchemist_fire.ability]
+cost = "action"
+tags = ["fire"]
+target = { kind = "creature", range = 30 }
+steps = [ { save = "DEX", dc = 12, on_fail = [ { damage = "2d6 fire" } ], on_success = [ { damage = "1d6 fire" } ] } ]
+
+# ======================================================================== feats
+
+[feat.second_wind]
+category = "class"
+uses = 1
+text = "Once per battle, as a bonus action, recover 1d10+3 hit points."
+
+[feat.second_wind.ability]
+cost = "bonus"
+target = { kind = "self" }
+steps = [ { heal = "1d10+3" } ]
+
+[feat.dwarven_resilience]
+category = "race"
+text = "Resistance to poison damage, and advantage on saving throws against poison."
+modify = [
+  { on = "damage", when = "target == owner and damage_type == 'poison'", mul = 0.5 },
+  { on = "save_roll", when = "creature == owner and 'poison' in tags", advantage = "dwarven resilience" },
+]
+
+[feat.assassinate]
+category = "class"
+text = "Weapon attacks against an incapacitated creature deal an extra 2d6 damage."
+modify = [ { on = "damage", when = "source == owner and 'weapon' in tags and incapacitated(target)", add = "2d6" } ]

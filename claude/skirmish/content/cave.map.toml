@@ -1,0 +1,48 @@
+name = "Goblin Cave"
+ambient = "bright"
+rows = [
+  "################",
+  "#....#.........#",
+  "#....#..~~.....#",
+  "#..............#",
+  "#....#.........#",
+  "#....###..######",
+  "#.......#......#",
+  "#.......#......#",
+  "################",
+]
+
+[legend]
+"." = ["Walkable"]
+"#" = ["Wall", "Opaque"]
+"~" = ["Water"]
+
+[[placement]]
+creature = "fighter"
+cell = [1, 3]
+name = "Aldric"
+
+[[placement]]
+creature = "cleric"
+cell = [2, 2]
+name = "Mira"
+
+[[placement]]
+creature = "wizard"
+cell = [2, 4]
+name = "Zane"
+
+[[placement]]
+creature = "goblin"
+cell = [11, 3]
+name = "Gruk"
+
+[[placement]]
+creature = "goblin_archer"
+cell = [13, 1]
+name = "Snik"
+
+[[placement]]
+creature = "hobgoblin"
+cell = [12, 6]
+name = "Brog"
